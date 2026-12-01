@@ -6,7 +6,7 @@ def main():
     graph = build_graph()
 
     result = graph.invoke({
-        "original_query": "What does the Bible teach about loving your enemies?",
+        "original_query": "Does God love me?",
         "search_queries": [],
         "retrieved_passages": [],
         "expanded_passages": [],
@@ -59,7 +59,8 @@ def main():
     print("\nSupporting points:")
     for point in answer["points"]:
         print(f"- {point['claim']}")
-        print(f"  Scripture: {point['reference']}")
+        for reference in point["references"]:
+            print(f"  Scripture: {reference}")
 
     print("\nScripture references:")
     for citation in answer["citations"]:

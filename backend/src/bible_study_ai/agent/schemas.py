@@ -1,4 +1,3 @@
-
 from pydantic import BaseModel, Field
 
 
@@ -33,17 +32,18 @@ class SupportingPoint(BaseModel):
     claim: str = Field(
         description="A specific biblical teaching or practical application."
     )
-    reference: str = Field(
-        description="The exact Bible reference supporting this point."
+    references: list[str] = Field(
+        min_length=1,
+        description="One or more exact Bible references supporting this claim."
     )
 
 
 class GeneratedAnswer(BaseModel):
     answer: str = Field(
-        description="A coherent, natural-language answer to the user's question."
+        description="A coherent answer that synthesizes the supporting points."
     )
     points: list[SupportingPoint] = Field(
-        description="Key claims in the answer, each linked to its supporting scripture."
+        description="Distinct biblical teachings or practical applications, each supported by scripture."
     )
     citations: list[ScriptureCitation] = Field(
         description="All Bible passages used as evidence in the answer."

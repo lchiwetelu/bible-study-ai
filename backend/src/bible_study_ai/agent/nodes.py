@@ -13,10 +13,9 @@ from bible_study_ai.agent.schemas import (
     ScriptureCitation,
 )
 from bible_study_ai.agent.state import AgentState
+from bible_study_ai.rag.citations import is_reference_covered
 from bible_study_ai.rag.context_expansion import expand_passage_context
 from bible_study_ai.rag.vector_store import VectorStore
-
-from bible_study_ai.rag.citations import is_reference_covered
 
 
 def transform_query(state: AgentState) -> dict:
@@ -41,22 +40,36 @@ def transform_query(state: AgentState) -> dict:
 
 
 def retrieve_passages(state: AgentState) -> dict:
-    """Retrieve passages using the original and rewritten queries."""
+    """Retrieve passages and report per-query retrieval diagnostics."""
 
     vector_store = VectorStore()
     retrieved = {}
 
     search_queries = [
-        state["original_query"],
-        *state["search_queries"][:2],
+        ("Original query", state["original_query"]),
+        *[
+            (f"Transformed query {index}", query)
+            for index, query in enumerate(
+                state["search_queries"][:2], start=1
+            )
+        ],
     ]
 
-    for query in search_queries:
-        results = vector_store.search(query, n_results=5)
+    print("\n" + "=" * 70)
+    print("RETRIEVAL DIAGNOSTICS")
+    print("=" * 70)
+
+    for label, query in search_queries:
+        results = vector_store.search(query, n_results=10)
 
         documents = results["documents"][0]
         metadatas = results["metadatas"][0]
         distances = results["distances"][0]
+
+        query_passages = set()
+
+        print(f"\n{label}: {query}")
+        print("-" * 70)
 
         for document, metadata, distance in zip(
             documents, metadatas, distances
@@ -69,6 +82,17 @@ def retrieve_passages(state: AgentState) -> dict:
                 f"{metadata['end_verse']}"
             )
 
+            reference = (
+                f"{metadata['book']} "
+                f"{metadata['chapter']}:"
+                f"{metadata['start_verse']}-"
+                f"{metadata['end_verse']}"
+            )
+
+            query_passages.add(passage_id)
+
+            print(f"{reference} | Distance: {distance:.4f}")
+
             if (
                 passage_id not in retrieved
                 or distance < retrieved[passage_id]["distance"]
@@ -80,10 +104,19 @@ def retrieve_passages(state: AgentState) -> dict:
                     "distance": distance,
                 }
 
+        print(f"Unique passages from this query: {len(query_passages)}")
+
     passages = sorted(
         retrieved.values(),
         key=lambda passage: passage["distance"],
     )
+
+    print("\n" + "-" * 70)
+    print("COMBINED RETRIEVAL SUMMARY")
+    print("-" * 70)
+    print(f"Queries executed: {len(search_queries)}")
+    print(f"Maximum possible results: {len(search_queries) * 5}")
+    print(f"Unique passages after deduplication: {len(passages)}")
 
     return {"retrieved_passages": passages}
 
@@ -144,7 +177,6 @@ def rerank_passages(state: AgentState) -> dict:
     )
 
     return {"retrieved_passages": reranked}
-
 
 
 def expand_context(state: AgentState) -> dict:
@@ -239,42 +271,42 @@ def generate_answer(state: AgentState) -> dict:
         response.message.content
     )
 
-    # Validate each supporting point against the supplied passage ranges.
-    valid_points = [
-        point
-        for point in result.points
-        if is_reference_covered(
-            point.reference,
-            valid_references,
-        )
-    ]
+    valid_points = []
+    invalid_references = []
 
-    invalid_points = [
-        point
-        for point in result.points
-        if not is_reference_covered(
-            point.reference,
-            valid_references,
-        )
-    ]
+    for point in result.points:
+        point_references = [
+            reference
+            for reference in point.references
+            if is_reference_covered(reference, valid_references)
+        ]
 
-    if invalid_points:
+        invalid_references.extend(
+            reference
+            for reference in point.references
+            if not is_reference_covered(reference, valid_references)
+        )
+
+        if point_references:
+            valid_points.append({
+                "claim": point.claim,
+                "references": point_references,
+            })
+
+    if invalid_references:
         print("\nREJECTED REFERENCES")
-        for point in invalid_points:
-            print(f"- {point.reference}")
+        for reference in invalid_references:
+            print(f"- {reference}")
 
-    # Derive citations from validated supporting points.
     citation_references = sorted({
-        point.reference
+        reference
         for point in valid_points
+        for reference in point["references"]
     })
 
     answer = result.model_dump()
 
-    answer["points"] = [
-        point.model_dump()
-        for point in valid_points
-    ]
+    answer["points"] = valid_points
 
     answer["citations"] = [
         ScriptureCitation(reference=reference).model_dump()
