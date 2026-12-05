@@ -19,17 +19,9 @@ from bible_study_ai.agent.state import AgentState
 def build_graph():
     builder = StateGraph(AgentState)
 
-    # Exact passage retrieval
-    builder.add_node(
-        "normalize_reference",
-        normalize_reference_node,
-    )
-    builder.add_node(
-        "fetch_exact_passage",
-        fetch_exact_passage_node,
-    )
+    builder.add_node("normalize_reference", normalize_reference_node)
+    builder.add_node("fetch_exact_passage", fetch_exact_passage_node)
 
-    # Existing semantic RAG pipeline
     builder.add_node("transform_query", transform_query)
     builder.add_node("retrieve_passages", retrieve_passages)
     builder.add_node("rerank_passages", rerank_passages)
@@ -56,3 +48,6 @@ def build_graph():
     builder.add_edge("generate_answer", END)
 
     return builder.compile()
+
+
+graph = build_graph()

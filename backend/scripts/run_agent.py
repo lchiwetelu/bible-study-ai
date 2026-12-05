@@ -6,7 +6,7 @@ def main():
     graph = build_graph()
 
     result = graph.invoke({
-        "original_query": "Did the bible say we must love our enemies?",
+        "original_query": "what does MAtt 1:12 say",
         "search_queries": [],
         "retrieved_passages": [],
         "expanded_passages": [],
